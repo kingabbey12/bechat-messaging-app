@@ -58,5 +58,9 @@
 	<array>
 		<string>_dartobservatory._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>This app uses the camera to let you capture and send photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>This app needs photo library access to let you pick and send images.</string>
 </dict>
 </plist>

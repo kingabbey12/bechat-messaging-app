@@ -7,11 +7,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"math/rand"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -44,15 +46,23 @@ func main() {
 	secret := getEnv("API_JWT_SECRET", "dev-secret-change-me")
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, apiResponse{OK: true, Message: "ok"}) })
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, apiResponse{OK: true, Message: "ok"})
+	})
 
 	mux.HandleFunc("/v1/auth/otp/request", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost { writeJSON(w, http.StatusMethodNotAllowed, apiResponse{OK: false, Message: "method not allowed"}); return }
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, apiResponse{OK: false, Message: "method not allowed"})
+			return
+		}
 		writeJSON(w, http.StatusOK, apiResponse{OK: true, Message: "otp sent"})
 	})
 
 	mux.HandleFunc("/v1/auth/otp/verify", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost { writeJSON(w, http.StatusMethodNotAllowed, apiResponse{OK: false, Message: "method not allowed"}); return }
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, apiResponse{OK: false, Message: "method not allowed"})
+			return
+		}
 		uid := randomID()
 		store.mu.Lock()
 		if _, exists := store.users[uid]; !exists {
@@ -62,6 +72,45 @@ func main() {
 		token := signToken(uid, secret)
 		writeJSON(w, http.StatusOK, apiResponse{OK: true, Data: map[string]string{"token": token, "userId": uid}})
 	})
+
+	// Media upload (dev-only): POST multipart form with key "file"; returns { path: "/media/<name>" }
+	mux.HandleFunc("/v1/media/upload", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, apiResponse{OK: false, Message: "method not allowed"})
+			return
+		}
+		// Optional: auth in future
+		// Limit size to ~20MB
+		r.Body = http.MaxBytesReader(w, r.Body, 20<<20)
+		if err := r.ParseMultipartForm(25 << 20); err != nil {
+			writeJSON(w, 400, apiResponse{OK: false, Message: "invalid form"})
+			return
+		}
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			writeJSON(w, 400, apiResponse{OK: false, Message: "file required"})
+			return
+		}
+		defer file.Close()
+		_ = os.MkdirAll("./media", 0o755)
+		ext := filepath.Ext(header.Filename)
+		name := fmt.Sprintf("%d_%s", time.Now().UnixNano(), randomID()) + ext
+		path := filepath.Join("./media", name)
+		out, err := os.Create(path)
+		if err != nil {
+			writeJSON(w, 500, apiResponse{OK: false, Message: "save failed"})
+			return
+		}
+		defer out.Close()
+		if _, err := io.Copy(out, file); err != nil {
+			writeJSON(w, 500, apiResponse{OK: false, Message: "save failed"})
+			return
+		}
+		writeJSON(w, 200, apiResponse{OK: true, Data: map[string]string{"path": "/media/" + name}})
+	})
+
+	// Serve uploaded media files
+	mux.Handle("/media/", http.StripPrefix("/media/", http.FileServer(http.Dir("./media"))))
 
 	mux.Handle("/v1/profile", authMiddleware(secret, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -154,7 +203,9 @@ func randomID() string {
 	rand.Seed(time.Now().UnixNano())
 	alphabet := "abcdefghijklmnopqrstuvwxyz0123456789"
 	b := make([]byte, 16)
-	for i := range b { b[i] = alphabet[rand.Intn(len(alphabet))] }
+	for i := range b {
+		b[i] = alphabet[rand.Intn(len(alphabet))]
+	}
 	return string(b)
 }
 
@@ -162,22 +213,30 @@ func signToken(userID, secret string) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(userID))
 	sig := mac.Sum(nil)
-	return base64.RawURLEncoding.EncodeToString([]byte(userID+"."+base64.RawURLEncoding.EncodeToString(sig)))
+	return base64.RawURLEncoding.EncodeToString([]byte(userID + "." + base64.RawURLEncoding.EncodeToString(sig)))
 }
 
 func verifyToken(token, secret string) (string, error) {
 	decoded, err := base64.RawURLEncoding.DecodeString(token)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	parts := strings.Split(string(decoded), ".")
-	if len(parts) != 2 { return "", errors.New("bad token") }
+	if len(parts) != 2 {
+		return "", errors.New("bad token")
+	}
 	userID := parts[0]
 	sigB64 := parts[1]
 	sig, err := base64.RawURLEncoding.DecodeString(sigB64)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(userID))
 	expected := mac.Sum(nil)
-	if !hmac.Equal(sig, expected) { return "", errors.New("bad sig") }
+	if !hmac.Equal(sig, expected) {
+		return "", errors.New("bad sig")
+	}
 	return userID, nil
 }
 
