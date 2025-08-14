@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>WS Chat Demo</title>
+  <style>
+    body { font-family: -apple-system, system-ui, sans-serif; margin: 20px; }
+    #log { height: 300px; overflow: auto; border: 1px solid #ccc; padding: 8px; }
+    input, button { font-size: 16px; }
+  </style>
+</head>
+<body>
+  <h3>WebSocket Chat Demo (Room-based)</h3>
+  <div>
+    <label>User ID <input id="uid" value="u1"/></label>
+    <label>Room <input id="room" value="general"/></label>
+    <button id="connect">Connect</button>
+  </div>
+  <div id="status"></div>
+  <div id="log"></div>
+  <div>
+    <input id="text" placeholder="Type a message" style="width:70%"/>
+    <button id="send">Send</button>
+  </div>
+  <script>
+    let ws;
+    const log = (m) => { const d = document.createElement('div'); d.textContent = m; document.getElementById('log').appendChild(d); };
+    document.getElementById('connect').onclick = () => {
+      const uid = document.getElementById('uid').value || 'u' + Math.floor(Math.random()*1000);
+      const room = document.getElementById('room').value || 'general';
+      ws = new WebSocket('ws://localhost:8090/ws');
+      ws.onopen = () => { document.getElementById('status').textContent = 'connected'; ws.send(JSON.stringify({type:'join', room, userId: uid})); };
+      ws.onmessage = (ev) => { log(ev.data); };
+      ws.onclose = () => { document.getElementById('status').textContent = 'closed'; };
+    };
+    document.getElementById('send').onclick = () => {
+      const text = document.getElementById('text').value; if (!ws || ws.readyState !== 1) return;
+      const uid = document.getElementById('uid').value || 'u?';
+      const room = document.getElementById('room').value || 'general';
+      ws.send(JSON.stringify({type:'message', room, userId: uid, text}));
+      document.getElementById('text').value = '';
+    };
+  </script>
+</body>
+</html>
