@@ -29,3 +29,4 @@ flutter create mobile
 ## Notes
 - Services are placeholders for further development (auth, E2EE, presence, groups, media).
 - No secrets committed; use environment variables and a vault in real deployments.
+# bechat-messaging-app
