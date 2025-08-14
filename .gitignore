@@ -1,0 +1,22 @@
+# General
+.DS_Store
+.env
+*.log
+
+# Go
+**/bin/
+**/build/
+**/dist/
+**/coverage/
+**/tmp/
+**/*.test
+
+# Flutter
+**/.dart_tool/
+**/.packages
+**/build/
+**/pubspec.lock
+
+# IDE
+.vscode/
+.idea/

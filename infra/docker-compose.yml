@@ -1,0 +1,20 @@
+version: "3.9"
+services:
+  api:
+    build: ../services/api
+    ports:
+      - "8080:8080"
+  ws:
+    build: ../services/ws
+    ports:
+      - "8090:8090"
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: example
+    ports:
+      - "5432:5432"
